@@ -66,18 +66,20 @@ export function renderMicros(root, ui, nav) {
 
   root.innerHTML = `
     <header class="topbar">
+      <button class="icon-btn" id="m-back" aria-label="Retour">${icons.back}</button>
       <div class="head" style="font-size:26px">micros <span class="star">✦</span></div>
-      ${mode === 'day' ? `<div class="daynav">
-        <button id="d-prev" aria-label="Jour précédent">${icons.back}</button>
-        <div class="label">${dayLabel(ui.date)}</div>
-        <button id="d-next" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${icons.next}</button>
-      </div>` : '<span></span>'}
+      <span style="width:42px"></span>
     </header>
 
     <div class="segmented section" style="grid-template-columns:1fr 1fr" role="radiogroup" aria-label="Période">
       <button role="radio" aria-checked="${mode === 'avg'}" class="${mode === 'avg' ? 'on' : ''}" data-mode="avg">moyenne 100 jours</button>
       <button role="radio" aria-checked="${mode === 'day'}" class="${mode === 'day' ? 'on' : ''}" data-mode="day">un jour</button>
     </div>
+    ${mode === 'day' ? `<div class="daynav section">
+      <button id="d-prev" aria-label="Jour précédent">${icons.back}</button>
+      <div class="label">${dayLabel(ui.date)}</div>
+      <button id="d-next" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${icons.next}</button>
+    </div>` : ''}
 
     ${summary}
 
@@ -90,6 +92,7 @@ export function renderMicros(root, ui, nav) {
     <p class="coverage section">${count ? `Vitamines et minéraux connus pour ${data.cov} % de tes aliments. ` : ''}Les produits scannés n'indiquent souvent que les macros sur l'étiquette : les aliments bruts de la table Ciqual sont les plus complets. Repères : ANSES et EFSA, adultes.</p>
   `;
 
+  $('#m-back', root).onclick = () => (history.length > 1 ? history.back() : nav.go('#/'));
   root.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { ui.microsMode = b.dataset.mode; nav.render(); }));
   $('#d-prev', root)?.addEventListener('click', () => { ui.date = addDays(ui.date, -1); nav.render(); });
   $('#d-next', root)?.addEventListener('click', () => { if (!isToday) { ui.date = addDays(ui.date, 1); nav.render(); } });

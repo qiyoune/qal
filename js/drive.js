@@ -211,7 +211,7 @@ export function sync({ mode = 'merge', fetched } = {}) {
   return syncing;
 }
 
-const hasData = (s) => !!(s && (s.profile || ['entries', 'foods', 'recipes', 'weights'].some((k) => Object.values(s[k] || {}).some((e) => !e.deleted))));
+const hasData = (s) => !!(s && (s.profile || ['entries', 'foods', 'recipes', 'weights', 'workouts', 'routines'].some((k) => Object.values(s[k] || {}).some((e) => !e.deleted))));
 
 // Résumé lisible d'un jeu de données (pour choisir lequel garder)
 function summary(s) {

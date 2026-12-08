@@ -1,7 +1,9 @@
 // Chat IA : construit le contexte de l'utilisateur et l'envoie à l'IA choisie (Gemini, Claude ou ChatGPT).
 // La clé de chaque personne reste sur son appareil (localStorage) et part directement chez le fournisseur.
 import { AI_ENDPOINT } from './config.js';
-import { getState, entriesFor, MEALS, weightsList, setPrefs } from './store.js';
+import { getState, entriesFor, MEALS, weightsList, setPrefs, listWorkouts } from './store.js';
+import { ACTIVITIES, estimateKcal } from './training/activities.js';
+import { exName, getExercise, workSets, setsTxt } from './training/lifts.js';
 import { totals, scale, fmt, computeTargets } from './nutrition.js';
 import { dateStr, addDays } from './ui.js';
 import { label as ansLabel } from './answers.js';
@@ -73,6 +75,10 @@ export function buildContext(date = dateStr()) {
     week.push(`${d} : ${fmt(tt.kcal)} kcal, P ${fmt(tt.prot)} g, G ${fmt(tt.carb)} g, L ${fmt(tt.fat)} g, fibres ${fmt(tt.fiber)} g (${es.length} aliments)`);
   }
   lines.push(week.length ? `7 jours précédents (jours notés) :\n${week.join('\n')}` : '7 jours précédents : aucun repas noté.');
+  const since = addDays(date, -13);
+  const wk = listWorkouts().filter((w) => w.date >= since && w.date <= date);
+  const act = (id) => ACTIVITIES.find((a) => a.id === id)?.label || id;
+  lines.push(wk.length ? `Séances de sport notées (14 derniers jours) : ${wk.map((w) => `${w.date} ${act(w.activity)} ${w.minutes} min ${{ easy: 'tranquille', medium: 'modéré', hard: 'intense' }[w.level] || ''} (~${w.kcalManual ? w.kcal : estimateKcal(w)} kcal)${w.distance ? ` ${w.distance} km` : ''}${w.note ? ' « ' + w.note + ' »' : ''}${(w.lifts || []).length ? ` [${w.lifts.map((l) => `${exName(l.ex)} : ${setsTxt(getExercise(l.ex), workSets(l))}`).join(' | ')}]` : ''}`).join(' ; ')}.` : 'Séances de sport notées (14 derniers jours) : aucune.');
   const ws = weightsList().slice(-10);
   if (ws.length) lines.push(`Pesées récentes : ${ws.map((w) => `${w.date} ${w.kg} kg`).join(', ')}.`);
   return lines.join('\n');

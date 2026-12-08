@@ -87,6 +87,8 @@ export function renderToday(root, ui, nav) {
       ${macro('fat', 'fat', 'lipides')}
     </div>
 
+    <button class="micros-link" id="go-micros"><span>vitamines et minéraux</span>${icons.next.replace('<svg', '<svg width="16" height="16"')}</button>
+
     ${meals}
 
 `;
@@ -96,6 +98,7 @@ export function renderToday(root, ui, nav) {
   $('#d-prev', root).onclick = () => { ui.date = addDays(ui.date, -1); nav.render(); };
   $('#d-next', root).onclick = () => { if (!isToday) { ui.date = addDays(ui.date, 1); nav.render(); } };
   $('#go-settings', root).onclick = () => nav.go('#/settings');
+  $('#go-micros', root).onclick = () => nav.go('#/micros');
   $('#sync-now', root)?.addEventListener('click', async (e) => {
     const b = e.currentTarget;
     if (b.disabled) return;

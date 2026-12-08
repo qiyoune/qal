@@ -7,6 +7,9 @@ import { renderProfile } from './views/profile.js';
 import { renderMicros } from './views/micros.js';
 import { renderRecipes, renderRecipeEditor } from './views/recipes.js';
 import { renderChat } from './views/chat.js';
+import { renderTraining } from './views/training.js';
+import { renderSession } from './views/session.js';
+import { renderExercise } from './views/exercise.js';
 import { renderSettings } from './views/settings.js';
 import { startOnboarding, renderOnboarding } from './views/onboarding.js';
 import { openFoodSheet } from './sheets.js';
@@ -60,6 +63,9 @@ function render() {
   else if (r === '#/recipes') renderRecipes(root, ui, nav);
   else if (r === '#/recipe') renderRecipeEditor(root, ui, nav);
   else if (r === '#/chat') renderChat(root, ui, nav);
+  else if (r === '#/training') renderTraining(root, ui, nav);
+  else if (r === '#/session') renderSession(root, ui, nav);
+  else if (r === '#/exercise') renderExercise(root, ui, nav);
   else if (r === '#/settings') renderSettings(root, ui, nav);
   else renderToday(root, ui, nav);
   renderTabbar(r);
@@ -68,9 +74,9 @@ function render() {
 /* ---------- Barre d'onglets ---------- */
 const TABS = [
   { hash: '#/', label: 'journal', icon: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>' },
-  { hash: '#/micros', label: 'micros', icon: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>' },
-  { hash: '#/chat', label: 'ia', center: true },
   { hash: '#/recipes', label: 'recettes', icon: '<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3"/>' },
+  { hash: '#/chat', label: 'ia', center: true },
+  { hash: '#/training', label: 'entraînement', icon: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/>' },
   { hash: '#/profile', label: 'profil', icon: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>' },
 ];
 function renderTabbar(r) {
@@ -88,7 +94,9 @@ function renderTabbar(r) {
   bar.hidden = route === '#/onboarding'; // la barre est partout sauf pendant le questionnaire
   document.body.classList.toggle('has-tabbar', !bar.hidden);
   document.body.classList.toggle('page-chat', route === '#/chat');
-  bar.querySelectorAll('.tab-item').forEach((a) => a.classList.toggle('on', a.dataset.hash === route));
+  // les micros et les recettes ouvertes depuis la liste restent rattachées à leur onglet
+  const tab = { '#/micros': '#/', '#/recipe': '#/recipes', '#/session': '#/training', '#/exercise': '#/training' }[route] || route;
+  bar.querySelectorAll('.tab-item').forEach((a) => a.classList.toggle('on', a.dataset.hash === tab));
   bar.querySelector('.tab-ai')?.classList.toggle('on', route === '#/chat');
 }
 
@@ -112,7 +120,7 @@ function applyPrefs() {
 }
 
 // Re-dessine l'écran quand la synchro apporte du nouveau ; envoie chaque modif locale sur le Drive
-const LIVE = ['#/', '', '#/recipes', '#/micros']; // écrans sans saisie en cours : on peut les redessiner
+const LIVE = ['#/', '', '#/recipes', '#/micros', '#/training', '#/exercise']; // écrans sans saisie en cours : on peut les redessiner
 let warnedFull = false;
 subscribe(({ fromSync }) => {
   if (fromSync) {

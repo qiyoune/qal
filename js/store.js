@@ -58,6 +58,9 @@ const empty = () => ({
   foods: {},       // key -> { key, name, brand, per100, source, code, img, serving, count, usedAt, custom, updatedAt, deleted }
   weights: {},     // date -> { date, kg, updatedAt, deleted }
   recipes: {},     // id -> { id, name, portions, ingredients: [{ name, brand, grams, per100, source, code }], updatedAt, deleted }
+  workouts: {},    // id -> { id, date, activity, minutes, level, kcal, kcalManual, note, distance, lifts: [{ ex, sets: [{ kg, reps, warm }] }], createdAt, updatedAt, deleted }
+  exercises: {},   // id -> exercice perso { id, name, muscle, equip, range, inc } ou réglages d'un exercice de base { id, range, inc }
+  routines: {},    // id -> { id, name, items: [idExercice], updatedAt, deleted }
   mealSlots: null, // { list: [{ id, label, hour }], updatedAt }
   prefs: null,     // { theme, aiProvider, updatedAt } : les réglages choisis, synchronisés eux aussi
   meta: { deviceId: uid(), createdAt: Date.now() },
@@ -328,6 +331,54 @@ export function recipeAsFood(r) {
   return { name: r.name, brand: '', per100, source: 'recette', recipeId: r.id, serving: { grams: Math.round(totalG / portions), label: 'portion' }, totalGrams: totalG };
 }
 
+/* ---------- Entraînement ---------- */
+export function listWorkouts() {
+  return Object.values(state.workouts || {}).filter((w) => !w.deleted && w.date).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+}
+export function saveWorkout(w) {
+  const id = w.id || uid();
+  const now = Date.now();
+  state.workouts = state.workouts || {};
+  state.workouts[id] = { ...w, id, createdAt: w.createdAt || now, updatedAt: now, deleted: false };
+  persist();
+  return state.workouts[id];
+}
+export function deleteWorkout(id) {
+  if (!state.workouts?.[id]) return;
+  state.workouts[id] = { id, deleted: true, updatedAt: Date.now() };
+  persist();
+}
+
+// Exercices perso et réglages (fourchette de répétitions, palier de charge)
+export function saveExercise(x) {
+  state.exercises = state.exercises || {};
+  const prev = state.exercises[x.id] || {};
+  state.exercises[x.id] = { ...prev, ...x, updatedAt: Date.now(), deleted: false };
+  persist();
+  return state.exercises[x.id];
+}
+export function deleteExercise(id) {
+  if (!state.exercises?.[id]) return;
+  state.exercises[id] = { id, deleted: true, updatedAt: Date.now() };
+  persist();
+}
+// Routines : listes d'exercices à relancer en un tap
+export function listRoutines() {
+  return Object.values(state.routines || {}).filter((r) => !r.deleted && r.name).sort((a, b) => (b.usedAt || b.updatedAt || 0) - (a.usedAt || a.updatedAt || 0));
+}
+export function saveRoutine(r) {
+  const id = r.id || uid();
+  state.routines = state.routines || {};
+  state.routines[id] = { ...(state.routines[id] || {}), ...r, id, updatedAt: Date.now(), deleted: false };
+  persist();
+  return state.routines[id];
+}
+export function deleteRoutine(id) {
+  if (!state.routines?.[id]) return;
+  state.routines[id] = { id, deleted: true, updatedAt: Date.now() };
+  persist();
+}
+
 /* ---------- Sync helpers ---------- */
 export function setMeta(patch) {
   state.meta = { ...state.meta, ...patch };
@@ -356,6 +407,9 @@ export function merge(a, b) {
     foods: prune(mergeMap(a.foods, b.foods)),
     recipes: prune(mergeMap(a.recipes, b.recipes)),
     weights: prune(mergeMap(a.weights, b.weights)),
+    workouts: prune(mergeMap(a.workouts, b.workouts)),
+    exercises: prune(mergeMap(a.exercises, b.exercises)),
+    routines: prune(mergeMap(a.routines, b.routines)),
     mealSlots: pick(a.mealSlots, b.mealSlots),
     prefs: pick(a.prefs, b.prefs),
     meta: a.meta,
@@ -364,7 +418,7 @@ export function merge(a, b) {
 
 // Les parties synchronisées (tout sauf `meta`, propre à l'appareil)
 const SINGLES = ['profile', 'goals', 'mealSlots', 'prefs'];
-const MAPS = ['entries', 'foods', 'recipes', 'weights'];
+const MAPS = ['entries', 'foods', 'recipes', 'weights', 'workouts', 'exercises', 'routines'];
 // true si deux jeux de données contiennent exactement les mêmes versions de chaque élément
 export function sameData(a, b) {
   if (!a || !b) return false;
