@@ -743,7 +743,8 @@ html:root[data-theme="dark"] .star-track { fill: #362C28; }
 .vrow.high .vbar i { background: var(--ink); opacity: 1; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
 .check-row { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
-.check-row input { width: 20px; height: 20px; accent-color: var(--accent); }
+.check-row { text-align: left; cursor: pointer; }
+.check-row input { -webkit-appearance: auto; appearance: auto; flex: none; margin: 0; width: 20px; height: 20px; accent-color: var(--accent); }
 
 /* Séance en cours */
 .s-head { font-family: var(--font-num); font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
@@ -791,3 +792,30 @@ html:root[data-theme="dark"] .star-track { fill: #362C28; }
 .x-set { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; font-size: 14px; font-weight: 600; }
 .x-set > span:first-child { flex: 1 1 100%; }
 body.has-tabbar:has(#rest:not([hidden])) #app { padding-bottom: calc(var(--safe-bottom) + 180px); }
+
+/* ---------- Journal : jours à venir ---------- */
+.daynav .label { width: auto; height: auto; border-radius: 10px; padding: 4px 8px; color: var(--ink); line-height: 1.15; }
+.daynav .label small.future { display: block; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+
+/* ---------- Bilan de la semaine ---------- */
+.week-card { display: block; width: 100%; text-align: left; margin-top: 16px; }
+.wk-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); margin-bottom: 10px; }
+.wk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.wk-grid b { display: block; font-family: var(--font-num); font-size: 20px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.wk-grid span { font-size: 12px; color: var(--text-2); }
+.wk-grid i, .wk-big i { font-style: normal; font-weight: 700; color: var(--accent); }
+.wk-grid i.ok, .wk-big i.ok { color: #2E9E5B; }
+.wk-foot { margin-top: 10px; font-size: 12px; color: var(--text-2); }
+.wk-big { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.wk-big > div { background: var(--bg-alt); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.wk-big span { font-size: 12px; color: var(--text-2); }
+.wk-big b { font-family: var(--font-num); font-size: 22px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.wk-big small { font-size: 12px; }
+.wk-big small.up { color: var(--accent); }
+.wk-big small.down { color: #2E9E5B; }
+.wk-notes { margin: 14px 0 0; padding-left: 18px; font-size: 14px; color: var(--text-body); display: grid; gap: 6px; }
+.wk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wk-table th, .wk-table td { padding: 7px 4px; text-align: right; white-space: nowrap; }
+.wk-table th:first-child { text-align: left; color: var(--text-2); font-weight: 600; }
+.wk-table thead th { font-size: 11px; color: var(--text-2); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.wk-table tbody tr + tr { border-top: 1px solid var(--border); }

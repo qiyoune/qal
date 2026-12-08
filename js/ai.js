@@ -4,6 +4,7 @@ import { AI_ENDPOINT } from './config.js';
 import { getState, entriesFor, MEALS, weightsList, setPrefs, listWorkouts } from './store.js';
 import { ACTIVITIES, estimateKcal } from './training/activities.js';
 import { exName, getExercise, workSets, setsTxt } from './training/lifts.js';
+import { goalsFor, cycleInfo, periodStats, protPerKg } from './goals.js';
 import { totals, scale, fmt, computeTargets } from './nutrition.js';
 import { dateStr, addDays } from './ui.js';
 import { label as ansLabel } from './answers.js';
@@ -29,7 +30,8 @@ export function clearChat() { memChat = []; try { sessionStorage.removeItem(KEY)
 export function buildContext(date = dateStr()) {
   const st = getState();
   const p = st.profile || {};
-  const g = st.goals || {};
+  const g = goalsFor(date);
+  const cyc = cycleInfo(date);
   const entries = entriesFor(date);
   const { t } = totals(entries);
   const lines = [];
@@ -59,7 +61,7 @@ export function buildContext(date = dateStr()) {
   if (p.foodText) lines.push(`Goûts (écrit par lui) : « ${p.foodText} »`);
   if (p.healthText) lines.push(`Santé (écrit par lui) : « ${p.healthText} » — en tenir compte, sans poser de diagnostic.`);
   const tg = p.weight ? computeTargets(p) : null;
-  lines.push(`Objectifs du jour : ${g.kcal} kcal, P ${g.prot} g, G ${g.carb} g, L ${g.fat} g${g.custom ? ' (réglés à la main)' : ''}.${tg ? ` Dépense estimée : ${tg.tdee} kcal/jour.` : ''}${tg?.weeks && !g.custom ? ` Poids visé atteint dans environ ${tg.weeks} semaines.` : ''}`);
+  lines.push(`Objectifs du jour : ${g.kcal} kcal, P ${g.prot} g, G ${g.carb} g, L ${g.fat} g${g.custom ? ' (réglés à la main)' : ''}${g.adj ? (g.training ? ` (jour d'entraînement : +${g.adj} kcal en glucides)` : ` (jour de repos : ${g.adj} kcal)`) : ''}.${cyc.active ? ` Ses objectifs sont ajustés aux jours où il note une séance (+${cyc.bonus} / −${cyc.malus} kcal), même moyenne sur la semaine.` : ''}${st.profile?.weight && g.prot ? ` Protéines visées : ${(g.prot / st.profile.weight).toFixed(1)} g/kg.` : ''}${tg ? ` Dépense estimée : ${tg.tdee} kcal/jour.` : ''}${tg?.weeks && !g.custom ? ` Poids visé atteint dans environ ${tg.weeks} semaines.` : ''}`);
   lines.push(`Mangé aujourd'hui (${date}) : ${fmt(t.kcal)} kcal, P ${fmt(t.prot)} g, G ${fmt(t.carb)} g, L ${fmt(t.fat)} g, fibres ${fmt(t.fiber)} g.`);
   for (const m of MEALS) {
     const items = entries.filter((e) => e.meal === m.id);
@@ -79,6 +81,8 @@ export function buildContext(date = dateStr()) {
   const wk = listWorkouts().filter((w) => w.date >= since && w.date <= date);
   const act = (id) => ACTIVITIES.find((a) => a.id === id)?.label || id;
   lines.push(wk.length ? `Séances de sport notées (14 derniers jours) : ${wk.map((w) => `${w.date} ${act(w.activity)} ${w.minutes} min ${{ easy: 'tranquille', medium: 'modéré', hard: 'intense' }[w.level] || ''} (~${w.kcalManual ? w.kcal : estimateKcal(w)} kcal)${w.distance ? ` ${w.distance} km` : ''}${w.note ? ' « ' + w.note + ' »' : ''}${(w.lifts || []).length ? ` [${w.lifts.map((l) => `${exName(l.ex)} : ${setsTxt(getExercise(l.ex), workSets(l))}`).join(' | ')}]` : ''}`).join(' ; ')}.` : 'Séances de sport notées (14 derniers jours) : aucune.');
+  const per = periodStats(date, 7);
+  if (per.days) lines.push(`Moyennes des 7 jours précédents (${per.days} jours notés) : ${Math.round(per.kcal)} kcal/jour pour un objectif moyen de ${Math.round(per.goal)}, protéines ${Math.round(per.prot)} g/jour${protPerKg(per.prot) ? ` (${protPerKg(per.prot).toFixed(1)} g/kg)` : ''}, ${per.sessions} séance(s)${per.weightDiff != null ? `, poids ${per.weightDiff > 0 ? '+' : ''}${per.weightDiff.toFixed(1)} kg (tendance lissée)` : ''}.`);
   const ws = weightsList().slice(-10);
   if (ws.length) lines.push(`Pesées récentes : ${ws.map((w) => `${w.date} ${w.kg} kg`).join(', ')}.`);
   return lines.join('\n');
@@ -117,7 +121,7 @@ Réponses courtes (3 à 6 phrases), avec des quantités précises en grammes qua
 Tu n'inventes pas ce qu'il a mangé : tu utilises le contexte. Respecte TOUJOURS son régime, ses restrictions et allergies dans tes idées de repas, et adapte la difficulté des recettes à sa façon de cuisiner.
 Tu n'es pas médecin : en cas de question médicale ou de trouble alimentaire, oriente vers un professionnel.
 
-Tu peux agir sur l'appli avec tes outils : ajouter des aliments au journal (add_foods), modifier ou supprimer une entrée existante (update_entry, delete_entry, avec son id du contexte), créer une recette (create_recipe), changer ses objectifs (update_goals). Pour create_recipe, donne toujours photo_query : l'appli trouve une photo du plat.
+Tu peux agir sur l'appli avec tes outils : ajouter des aliments au journal (add_foods), modifier ou supprimer une entrée existante (update_entry, delete_entry, avec son id du contexte), créer une recette (create_recipe), changer ses objectifs (update_goals), noter une séance de sport (log_workout). Pour create_recipe, donne toujours photo_query : l'appli trouve une photo du plat.
 - Utilise-les quand l'utilisateur dit ce qu'il a mangé ou demande de modifier son journal ou de créer une recette. Il validera lui-même avant que ce soit appliqué.
 - Pour chaque aliment, donne un nom générique en français façon table Ciqual, aliment principal en premier puis précisions (ex : "riz basmati cuit", "poulet poitrine cuit", "pomme crue", "huile olive", "pates alimentaires cuites"), et une quantité en grammes réaliste (1 oeuf ≈ 55 g, 1 c. à soupe d'huile ≈ 10 g). Un aliment = un ingrédient simple : décompose les plats faits maison (ex : burger maison → pain burger, steak haché, cheddar, sauce), sauf les plats standards de fast-food ou de la table (hamburger, kebab, pizza…). Donne aussi kcal, prot, carb, fat pour 100 g : l'appli prend les valeurs officielles de la table Ciqual et n'utilise les tiennes qu'en secours.
 - Choisis le repas parmi SES repas (liste « Ses repas » du contexte, avec leur id) selon ce qu'il dit, sinon selon l'heure.
@@ -132,6 +136,11 @@ Photos :
 - Photo d'assiette ou de plat : identifie chaque aliment visible, estime les grammes honnêtement (huile, sauce, fromage : ne les oublie pas, et plutôt un peu au-dessus qu'en dessous), puis propose add_foods. Dis en une phrase ce que tu as vu et que l'utilisateur peut corriger les grammes.
 - Photo d'étiquette ou de tableau nutritionnel : lis les valeurs POUR 100 g et utilise create_food (nom du produit, marque si visible, code-barres si visible).
 
+Sport : quand il raconte une séance (« squat 3x8 à 80, puis 3x10 de presse », « 5 km en 28 min »), utilise log_workout.
+- Musculation : activity "muscu" et la liste des exercices avec chaque série (kg = charge, reps). « 3x8 à 80 » = 3 séries de 8 à 80 kg. Au poids du corps, kg = lest (0 sans lest). Nom d'exercice en français, simple (« Développé couché », « Tractions », « Squat »), et son muscle principal.
+- Autre sport : activity, minutes, intensité, distance en km si connue.
+- Tu peux t'appuyer sur ses séances récentes du contexte (charges, progression) pour le conseiller : ce qu'il vise la prochaine fois, s'il stagne, son volume par semaine.
+
 Bilan de la semaine : appuie-toi sur les 7 jours précédents et les pesées du contexte. Moyennes, régularité, protéines, une ou deux pistes concrètes. Ton encourageant, jamais culpabilisant.`;
 
 const GAPI = 'https://generativelanguage.googleapis.com/v1beta';
@@ -145,6 +154,20 @@ const TOOLS = [{ functionDeclarations: [
   { name: 'delete_entry', description: 'Supprime une entrée du journal', parameters: { type: 'OBJECT', properties: { id: { type: 'STRING' } }, required: ['id'] } },
   { name: 'create_food', description: 'Crée un aliment perso à partir d\'une étiquette nutritionnelle (valeurs pour 100 g)', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, brand: { type: 'STRING' }, kcal: { type: 'NUMBER' }, prot: { type: 'NUMBER' }, carb: { type: 'NUMBER' }, fat: { type: 'NUMBER' }, sugar: { type: 'NUMBER' }, fiber: { type: 'NUMBER' }, salt: { type: 'NUMBER' }, serving_grams: { type: 'NUMBER' }, barcode: { type: 'STRING' } }, required: ['name', 'kcal', 'prot', 'carb', 'fat'] } },
   { name: 'update_goals', description: 'Change l\'objectif de l\'utilisateur : but (perdre/maintenir/prendre), rythme, poids visé, ou directement les calories / macros du jour. L\'appli recalcule le reste.', parameters: { type: 'OBJECT', properties: { goal: { type: 'STRING', enum: ['lose', 'maintain', 'gain'] }, pace: { type: 'STRING', enum: ['slow', 'fast'], description: 'slow = tranquille, fast = soutenu' }, target_weight: { type: 'NUMBER', description: 'kg' }, kcal: { type: 'NUMBER', description: 'calories/jour, seulement s\'il demande un chiffre précis ou si le rythme soutenu ne suffit pas' }, prot: { type: 'NUMBER' }, carb: { type: 'NUMBER' }, fat: { type: 'NUMBER' }, reason: { type: 'STRING', description: 'phrase courte qui explique le changement' } } } },
+  { name: 'log_workout', description: 'Note une séance de sport. En musculation, avec le détail des séries (charge × répétitions).', parameters: { type: 'OBJECT', properties: {
+    date: { type: 'STRING', description: 'YYYY-MM-DD, aujourd\'hui par défaut' },
+    activity: { type: 'STRING', enum: ['muscu', 'run', 'walk', 'bike', 'swim', 'hiit', 'team', 'racket', 'combat', 'yoga', 'dance', 'other'] },
+    minutes: { type: 'NUMBER', description: 'durée totale, si connue' },
+    level: { type: 'STRING', enum: ['easy', 'medium', 'hard'], description: 'intensité ressentie' },
+    distance_km: { type: 'NUMBER' },
+    name: { type: 'STRING', description: 'nom court de la séance (push, jambes…), facultatif' },
+    note: { type: 'STRING' },
+    exercises: { type: 'ARRAY', description: 'musculation : les exercices dans l\'ordre', items: { type: 'OBJECT', properties: {
+      name: { type: 'STRING' },
+      muscle: { type: 'STRING', enum: ['pecs', 'dos', 'epaules', 'biceps', 'triceps', 'quadri', 'ischios', 'fessiers', 'mollets', 'abdos'] },
+      sets: { type: 'ARRAY', items: { type: 'OBJECT', properties: { kg: { type: 'NUMBER' }, reps: { type: 'NUMBER' } }, required: ['reps'] } },
+    }, required: ['name', 'sets'] } },
+  }, required: ['activity'] } },
   { name: 'create_recipe', description: 'Crée une recette enregistrée', parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' }, portions: { type: 'NUMBER' }, ingredients: ITEMS, preparation: { type: 'STRING', description: 'étapes de préparation' }, photo_query: { type: 'STRING', description: 'mots-clés EN ANGLAIS pour trouver une photo du plat, 2 à 4 mots (ex : "chicken rice bowl")' } }, required: ['name', 'portions', 'ingredients'] } },
 ] }];
 
@@ -378,7 +401,7 @@ async function askOpenAI(key, history, context) {
 // Sans IA branchée : un résumé utile de la journée
 function offlineReply() {
   const st = getState();
-  const g = st.goals || {};
+  const g = goalsFor(dateStr());
   const { t } = totals(entriesFor(dateStr()));
   const left = Math.round(g.kcal - t.kcal);
   const pLeft = Math.round(g.prot - t.prot);

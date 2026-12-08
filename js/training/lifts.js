@@ -53,6 +53,39 @@ export function allExercises() {
 }
 export const exName = (id) => getExercise(id)?.name || 'exercice supprimé';
 
+// Retrouve un exercice à partir de ce que dit l'utilisateur (« dc », « tractions lestées », « curl haltère »…)
+const ALIAS = {
+  dc: 'bench', 'developpe couche': 'bench', bench: 'bench', 'bench press': 'bench', di: 'incline', 'developpe incline': 'incline',
+  pompe: 'pushup', traction: 'pullup', 'pull up': 'pullup', sdt: 'deadlift', 'souleve de terre': 'deadlift', deadlift: 'deadlift',
+  'developpe militaire': 'ohp', militaire: 'ohp', ohp: 'ohp', rowing: 'row', tirage: 'lat-pull', 'tirage poitrine': 'lat-pull',
+  presse: 'leg-press', 'hip thrust': 'hip-thrust', dips: 'dips', 'elevation laterale': 'lateral', 'elevations laterales': 'lateral',
+  rdl: 'rdl', 'souleve de terre roumain': 'rdl', curl: 'curl-db', 'leg curl': 'leg-curl', 'leg extension': 'leg-ext', mollet: 'calf',
+  crunch: 'crunch', squat: 'squat', fente: 'lunge', 'squat bulgare': 'bulgarian', 'face pull': 'rear-delt', 'barre au front': 'skull',
+};
+const nrm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const stemW = (w) => (w.length > 3 ? w.replace(/(es|s|x)$/, '') : w);
+const STOPW = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'au', 'a', 'en', 'avec', 'a la', 'leste', 'lestee', 'lestees', 'lestes']);
+export function matchExercise(name) {
+  const q = nrm(name);
+  if (!q) return null;
+  const all = allExercises();
+  const exact = all.find((x) => nrm(x.name) === q);
+  if (exact) return exact.id;
+  const singular = q.split(' ').map(stemW).join(' ');
+  for (const k of [q, singular]) if (ALIAS[k] && getExercise(ALIAS[k])) return ALIAS[k];
+  const words = q.split(' ').filter((w) => !STOPW.has(w)).map(stemW);
+  let best = null, score = 0;
+  for (const x of all) {
+    const xw = nrm(x.name).split(' ').map(stemW);
+    const hit = words.filter((w) => xw.some((v) => v === w || (w.length > 3 && v.startsWith(w)))).length;
+    const sc = hit / Math.max(words.length, 1) - xw.length * 0.01;
+    if (hit && sc > score) { best = x; score = sc; }
+  }
+  if (best && score >= 0.6) return best.id;
+  const alias = Object.keys(ALIAS).find((k) => q.includes(k));
+  return alias && getExercise(ALIAS[alias]) ? ALIAS[alias] : null;
+}
+
 /* ---------- Calculs ---------- */
 const bodyKg = () => getState().profile?.weight || 0;
 // Charge réellement soulevée (au poids du corps on ajoute ton poids au lest)

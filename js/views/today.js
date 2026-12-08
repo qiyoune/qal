@@ -2,6 +2,8 @@
 import { esc, icons, dayLabel, addDays, dateStr, plain, toast, $ } from '../ui.js';
 import * as drive from '../drive.js';
 import { MEALS, mealLabel, entriesFor, getState } from '../store.js';
+import { goalsFor, periodStats, protPerKg, protTarget } from '../goals.js';
+import { openWeekSheet } from '../week.js';
 import { totals, scale, fmt } from '../nutrition.js';
 import { starPath, burst } from '../fx.js';
 
@@ -10,13 +12,14 @@ const HALO = starPath(1, 0.3);
 
 export function renderToday(root, ui, nav) {
   const st = getState();
-  const g = st.goals || { kcal: 2000, prot: 120, carb: 220, fat: 70, fiber: 30 };
+  const g = goalsFor(ui.date);
   const entries = entriesFor(ui.date);
   const { t, known, count } = totals(entries);
   const left = Math.round(g.kcal - t.kcal);
   const pct = Math.min(1, t.kcal / g.kcal);
   const over = left < 0;
   const isToday = ui.date === dateStr();
+  const maxDay = addDays(dateStr(), 60); // on peut prévoir ses repas jusqu'à 2 mois à l'avance
 
   const macro = (k, cls, label) => {
     const p = g[k] ? t[k] / g[k] : 0;
@@ -51,8 +54,8 @@ export function renderToday(root, ui, nav) {
       <div class="logo">qal ${'<span class="star">✦</span>'}</div>
       <div class="daynav">
         <button id="d-prev" aria-label="Jour précédent">${icons.back}</button>
-        <div class="label" id="d-label">${dayLabel(ui.date)}</div>
-        <button id="d-next" aria-label="Jour suivant" ${isToday ? 'disabled' : ''}>${icons.next}</button>
+        <button class="label" id="d-label" ${isToday ? '' : 'title="revenir à aujourd\'hui"'}>${dayLabel(ui.date)}${ui.date > dateStr() ? ' <small class="future">prévu</small>' : ''}</button>
+        <button id="d-next" aria-label="Jour suivant" ${ui.date >= maxDay ? 'disabled' : ''}>${icons.next}</button>
       </div>
       <button class="icon-btn" id="go-settings" aria-label="Options">${icons.gear}</button>
     </header>
@@ -76,7 +79,7 @@ export function renderToday(root, ui, nav) {
       <div class="star-label">${over ? 'kcal au-dessus de ton objectif' : 'kcal restantes'}</div>
       <div class="star-stats">
         <div><b>${fmt(t.kcal)}</b><span>mangées</span></div>
-        <div><b>${fmt(g.kcal)}</b><span>objectif</span></div>
+        <div><b>${fmt(g.kcal)}</b><span>${g.adj ? (g.training ? `objectif · séance +${fmt(g.adj)}` : `objectif · repos ${fmt(g.adj)}`) : 'objectif'}</span></div>
         <div><b>${fmt(t.fiber)}<small> / ${fmt(g.fiber || 30)} g</small></b><span>fibres</span></div>
       </div>
     </section>
@@ -87,6 +90,8 @@ export function renderToday(root, ui, nav) {
       ${macro('fat', 'fat', 'lipides')}
     </div>
 
+    ${weekCard()}
+
     <button class="micros-link" id="go-micros"><span>vitamines et minéraux</span>${icons.next.replace('<svg', '<svg width="16" height="16"')}</button>
 
     ${meals}
@@ -96,9 +101,11 @@ export function renderToday(root, ui, nav) {
   animateFill(root, ui, pct, over);
 
   $('#d-prev', root).onclick = () => { ui.date = addDays(ui.date, -1); nav.render(); };
-  $('#d-next', root).onclick = () => { if (!isToday) { ui.date = addDays(ui.date, 1); nav.render(); } };
+  $('#d-next', root).onclick = () => { if (ui.date < maxDay) { ui.date = addDays(ui.date, 1); nav.render(); } };
+  $('#d-label', root).onclick = () => { if (!isToday) { ui.date = dateStr(); nav.render(); } };
   $('#go-settings', root).onclick = () => nav.go('#/settings');
   $('#go-micros', root).onclick = () => nav.go('#/micros');
+  $('#go-week', root)?.addEventListener('click', () => openWeekSheet(nav));
   $('#sync-now', root)?.addEventListener('click', async (e) => {
     const b = e.currentTarget;
     if (b.disabled) return;
@@ -109,6 +116,25 @@ export function renderToday(root, ui, nav) {
   });
   root.querySelectorAll('[data-add]').forEach((b) => (b.onclick = () => nav.openAdd(b.dataset.add, 'search')));
   root.querySelectorAll('[data-entry]').forEach((b) => (b.onclick = () => nav.editEntry(b.dataset.entry)));
+}
+
+// Les 7 derniers jours (sans aujourd'hui, pas encore fini) : de quoi voir si ça avance
+function weekCard() {
+  const s = periodStats(dateStr(), 7);
+  if (!s.days && !s.sessions) return '';
+  const pk = s.prot != null ? protPerKg(s.prot) : null;
+  const [lo] = protTarget();
+  const diff = s.kcal != null && s.goal ? s.kcal - s.goal : null;
+  return `<button class="card week-card" id="go-week">
+    <div class="wk-head"><span>7 derniers jours</span>${icons.next.replace('<svg', '<svg width="16" height="16"')}</div>
+    <div class="wk-grid">
+      <div><b>${s.kcal != null ? fmt(s.kcal) : '–'}</b><span>kcal / jour${diff != null ? ` · <i class="${Math.abs(diff) <= s.goal * 0.05 ? 'ok' : ''}">${diff > 0 ? '+' : ''}${fmt(diff)}</i>` : ''}</span></div>
+      <div><b>${s.prot != null ? fmt(s.prot) + ' g' : '–'}</b><span>protéines${pk ? ` · <i class="${pk >= lo ? 'ok' : ''}">${fmt(pk, 1)} g/kg</i>` : ''}</span></div>
+      <div><b>${s.sessions}</b><span>séance${s.sessions > 1 ? 's' : ''}</span></div>
+      <div><b>${s.weightDiff != null ? (s.weightDiff > 0 ? '+' : '') + fmt(s.weightDiff, 1) + ' kg' : s.weight ? fmt(s.weight, 1) + ' kg' : '–'}</b><span>${s.weightDiff != null ? 'poids (tendance)' : 'poids'}</span></div>
+    </div>
+    <div class="wk-foot">${s.days} jour${s.days > 1 ? 's' : ''} noté${s.days > 1 ? 's' : ''} sur 7</div>
+  </button>`;
 }
 
 // Pastille de synchro Google Drive : l'état, et un tap pour synchroniser maintenant.

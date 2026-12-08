@@ -1,6 +1,7 @@
 // Profil : objectifs, poids, infos perso
 import { esc, icons, num, toast, plain, $ } from '../ui.js';
-import { getState, setGoals, setProfile, MEALS } from '../store.js';
+import { getState, setGoals, setProfile, setPrefs, MEALS } from '../store.js';
+import { cycleInfo, protPerKg, protTarget } from '../goals.js';
 import { label as ansLabel } from '../answers.js';
 import { weightCardHtml, openWeightSheet } from '../weight.js';
 import { attachMic, micSvg } from '../voice.js';
@@ -38,6 +39,9 @@ export function renderProfile(root, ui, nav) {
         <div class="field"><label>Lipides (g)</label><input class="input" id="g-fat" inputmode="numeric" value="${g.fat ?? ''}" /></div>
       </div>
       <p class="small muted" id="g-check" style="margin:10px 0 0"></p>
+      <p class="small muted" id="g-pk" style="margin:4px 0 0"></p>
+      ${cycleInfo().trains ? `<label class="check-row" style="margin-top:12px"><input type="checkbox" id="g-cycle" ${cycleInfo().on ? 'checked' : ''} /> <span>Ajuster aux jours d'entraînement</span></label>
+      <p class="small muted" style="margin:4px 0 0">${(() => { const c = cycleInfo(); return `+${fmt(c.bonus)} kcal (en glucides) les jours où tu notes une séance, −${fmt(c.malus)} les jours de repos : même total sur la semaine.${c.logging ? '' : ' S\'active dès que tu notes des séances.'}`; })()}</p>` : ''}
       <div class="row" style="margin-top:12px">
         <button class="btn btn-ghost btn-sm" id="g-auto">recalculer</button>
         <button class="btn btn-primary btn-sm" id="g-save">enregistrer</button>
@@ -96,9 +100,13 @@ export function renderProfile(root, ui, nav) {
     const k = gi('g-kcal'), pr = gi('g-prot') || 0, c = gi('g-carb') || 0, f = gi('g-fat') || 0;
     const fromMacros = Math.round(pr * 4 + c * 4 + f * 9);
     $('#g-check', root).textContent = k ? `Tes macros font ${fmt(fromMacros)} kcal${Math.abs(fromMacros - k) > 60 ? ' (≠ objectif : ajuste un peu)' : ' ✓'}` : '';
+    const pk = pr ? protPerKg(pr) : null, [plo, phi] = protTarget();
+    $('#g-pk', root).textContent = pk ? `Protéines : ${fmt(pk, 1)} g par kg de poids${pk < plo ? ` (repère : ${fmt(plo, 1)} à ${fmt(phi, 1)} g/kg)` : ' ✓'}` : '';
   };
   root.querySelectorAll('#g-kcal,#g-prot,#g-carb,#g-fat').forEach((x) => x.addEventListener('input', check));
   check();
+
+  $('#g-cycle', root)?.addEventListener('change', (e) => { setPrefs({ cycle: e.target.checked }); toast(e.target.checked ? 'objectifs ajustés à l\'entraînement ✦' : 'même objectif tous les jours'); });
 
   $('#g-auto', root).onclick = () => {
     if (!st.profile) return nav.go('#/onboarding');

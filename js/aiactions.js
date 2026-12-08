@@ -1,7 +1,9 @@
 // Actions proposées par l'IA : on trouve les vrais aliments (Ciqual / tes aliments),
 // on affiche une carte, et rien n'est appliqué sans "valider".
 import { esc } from './ui.js';
-import { getState, getRecipe, MEALS, setProfile, setGoals, addEntry, updateEntry, deleteEntry, saveRecipe, saveCustomFood, recentFoods, customFoods, listRecipes, recipeAsFood } from './store.js';
+import { getState, getRecipe, MEALS, setProfile, setGoals, addEntry, updateEntry, deleteEntry, saveRecipe, saveCustomFood, recentFoods, customFoods, listRecipes, recipeAsFood, listWorkouts, saveWorkout, saveExercise, uid } from './store.js';
+import { matchExercise, getExercise, exName, setsTxt, muscleLabel, MUSCLES } from './training/lifts.js';
+import { ACTIVITIES, activity as sport, estimateKcal, levelLabel } from './training/activities.js';
 import { loadCiqual, norm } from './foods.js';
 import { findDishPhotos, urlToDataUrl } from './photos.js';
 import { scale, fmt, computeTargets } from './nutrition.js';
@@ -136,6 +138,9 @@ export async function resolveCalls(calls) {
     } else if (c.name === 'update_goals') {
       const g = goalsProposal(a);
       if (g) out.push(g);
+    } else if (c.name === 'log_workout') {
+      const w = workoutProposal(a);
+      if (w) out.push(w);
     } else if (c.name === 'create_recipe') {
       const ingredients = [];
       for (const it of a.ingredients || []) ingredients.push({ query: it.name, grams: grams(it.grams), food: await lookup(it) });
@@ -145,6 +150,30 @@ export async function resolveCalls(calls) {
     }
   }
   return out;
+}
+
+// Séance racontée à l'IA : on retrouve les exercices de la bibliothèque, on garde les séries valides
+function workoutProposal(a) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(a.date || '') ? a.date : dateStr();
+  const act = ACTIVITIES.some((x) => x.id === a.activity) ? a.activity : 'other';
+  const level = ['easy', 'medium', 'hard'].includes(a.level) ? a.level : 'medium';
+  const lifts = [];
+  if (act === 'muscu') {
+    for (const e of a.exercises || []) {
+      const sets = (e.sets || []).map((s) => ({ kg: Math.max(0, Math.round((+s.kg || 0) * 100) / 100), reps: Math.max(0, Math.round(+s.reps || 0)) })).filter((s) => s.reps > 0 && s.reps <= 100 && s.kg <= 1000).slice(0, 20);
+      if (!sets.length) continue;
+      const ex = matchExercise(e.name);
+      const muscle = MUSCLES.some((m) => m[0] === e.muscle) ? e.muscle : 'pecs';
+      lifts.push({ ex, newName: ex ? null : String(e.name || 'Exercice').slice(0, 40), muscle, sets });
+    }
+    if (!lifts.length) return null;
+  }
+  const totalSets = lifts.reduce((s, l) => s + l.sets.length, 0);
+  const minutes = Math.max(1, Math.min(600, Math.round(+a.minutes || (act === 'muscu' ? Math.max(20, totalSets * 3) : 30))));
+  // une seule séance de muscu par jour : on complète celle qui existe déjà
+  const into = act === 'muscu' ? listWorkouts().find((w) => w.date === date && (w.lifts || []).length) : null;
+  const km = +a.distance_km > 0 ? Math.round(+a.distance_km * 100) / 100 : null;
+  return { type: 'workout', date, activity: act, level, minutes, minutesGiven: !!+a.minutes, distance: sport(act).dist ? km : null, name: String(a.name || '').slice(0, 40), note: String(a.note || '').slice(0, 80), lifts, into: into?.id || null };
 }
 
 // Nouveaux objectifs : on recalcule tout nous-mêmes, avec des garde-fous
@@ -229,6 +258,15 @@ export function proposalHtml(p) {
       <li><span>protéines · glucides · lipides</span><b>${t.prot} · ${t.carb} · ${t.fat} g</b></li>
     </ul><div class="ac-total">${p.weeks ? `poids visé dans ≈ ${p.weeks} semaine${p.weeks > 1 ? 's' : ''}` : `dépense ≈ ${fmt(p.tdee)} kcal`}</div>${p.limited ? '<p class="ac-prep">Limité pour rester sain : au-delà, tu perdrais surtout du muscle et de l\'énergie.</p>' : ''}`;
   }
+  if (p.type === 'workout') {
+    const a = sport(p.activity);
+    const kcal = estimateKcal(p);
+    const liftLine = (l) => `<li><span>${esc(l.ex ? exName(l.ex) : l.newName)}${l.ex ? '' : ` <i class="ac-est" title="nouvel exercice">+</i>`}</span><b>${esc(setsTxt(l.ex ? getExercise(l.ex) : { equip: 'machine' }, l.sets))}</b></li>`;
+    return `<div class="ac-title">${p.into ? 'ajouter à ta séance' : 'noter une séance'} · ${esc(a.label)}${p.date !== dateStr() ? ` · ${esc(p.date)}` : ''}</div>
+      <ul>${p.lifts.length ? p.lifts.map(liftLine).join('') : `<li><span>${fmt(p.minutes)} min · ${esc(levelLabel(p.level))}</span><b>${p.distance ? fmt(p.distance, 2) + ' km' : ''}</b></li>`}</ul>
+      <div class="ac-total">${p.into ? 'complète ta séance du jour' : `${fmt(p.minutes)} min · ~${fmt(kcal)} kcal`}</div>
+      ${p.lifts.some((l) => !l.ex) ? `<p class="ac-note">+ nouvel exercice : il sera créé (${esc(p.lifts.filter((l) => !l.ex).map((l) => muscleLabel(l.muscle)).join(', '))}).</p>` : ''}`;
+  }
   if (p.type === 'recipe') {
     const ok = p.ingredients.filter((i) => i.food);
     const tot = ok.reduce((s, i) => s + (scale(i.food.per100, i.grams).kcal || 0), 0);
@@ -265,6 +303,29 @@ export function applyProposal(p) {
     setGoals({ ...st.goals, kcal, prot, carb, fat, fiber, custom: p.custom });
     return 'objectif mis à jour ✦';
   }
+  if (p.type === 'workout') {
+    const lifts = p.lifts.map((l) => {
+      let ex = l.ex;
+      if (!ex) {
+        // créé une seule fois, puis retrouvé par son nom
+        ex = matchExercise(l.newName) || saveExercise({ id: 'c' + uid(), name: l.newName.charAt(0).toUpperCase() + l.newName.slice(1), muscle: l.muscle, equip: 'machine', range: [8, 12], inc: 2.5 }).id;
+      }
+      return { ex, sets: l.sets };
+    });
+    const cur = p.into && getState().workouts?.[p.into];
+    if (cur && !cur.deleted) {
+      const merged = (cur.lifts || []).map((l) => ({ ...l, sets: [...l.sets] }));
+      for (const l of lifts) {
+        const same = merged.find((m) => m.ex === l.ex);
+        if (same) same.sets.push(...l.sets); else merged.push(l);
+      }
+      const minutes = p.minutesGiven ? Math.max(cur.minutes || 0, p.minutes) : cur.minutes;
+      saveWorkout({ ...cur, lifts: merged, minutes, kcal: cur.kcalManual ? cur.kcal : estimateKcal({ activity: 'muscu', level: cur.level, minutes }) });
+      return 'ajouté à ta séance ✦';
+    }
+    saveWorkout({ date: p.date, activity: p.activity, minutes: p.minutes, level: p.level, distance: p.distance, name: p.name, note: p.note, kcal: estimateKcal(p), kcalManual: false, ...(lifts.length ? { lifts } : {}) });
+    return 'séance notée ✦';
+  }
   if (p.type === 'recipe') {
     const ph = p.photos?.[p.photoIdx];
     const r = saveRecipe({ name: p.name, portions: p.portions, preparation: p.preparation, photo: ph?.url || '', photoCredit: ph?.credit || '', ingredients: p.ingredients.filter((i) => i.food).map((i) => ({ ...i.food, grams: i.grams })) });
@@ -282,6 +343,7 @@ export function proposalSummary(p, status) {
   if (p.type === 'update') return `[action ${st} : ${p.name} → ${p.to.grams} g]`;
   if (p.type === 'delete') return `[action ${st} : suppression de ${p.name}]`;
   if (p.type === 'recipe') return `[action ${st} : recette ${p.name}]`;
+  if (p.type === 'workout') return `[action ${st} : séance ${p.activity} ${p.date}${p.lifts.length ? ' : ' + p.lifts.map((l) => `${l.ex ? exName(l.ex) : l.newName} ${l.sets.map((s) => `${s.kg}x${s.reps}`).join(' ')}`).join(', ') : ` ${p.minutes} min`}]`;
   if (p.type === 'food') return `[action ${st} : aliment ${p.name}]`;
   if (p.type === 'goals') return `[action ${st} : objectif ${p.to.goal}${p.to.pace ? ' ' + p.to.pace : ''}, ${p.to.kcal} kcal, P ${p.to.prot} g${p.limited ? ' (limité par les garde-fous)' : ''}]`;
   return '';
